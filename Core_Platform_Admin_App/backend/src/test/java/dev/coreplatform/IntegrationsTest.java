@@ -38,6 +38,9 @@ class IntegrationsTest {
     static final Map<Long,JsonNode> CANVAS_EVENTS=Collections.synchronizedMap(new TreeMap<>());
     static final AtomicLong NEXT_EVENT=new AtomicLong(9000);
     static volatile String schedulingEvents="[]";
+    static final String COURSES="[{\"id\":101,\"name\":\"Software Design\",\"course_code\":\"SDT 213\"},{\"id\":102,\"name\":\"Calculus\",\"course_code\":\"MATH 210\"}]";
+    static volatile String canvasCourses=COURSES;
+    static volatile String profileEmail="integration@example.edu";
     static final ObjectMapper JSON=new ObjectMapper();
     static {
         try {
@@ -62,7 +65,7 @@ class IntegrationsTest {
             db.update("DELETE FROM "+table);
         db.update("UPDATE connected_modules SET enabled=TRUE");
         demo.run();
-        CANVAS_WRITES.clear(); CANVAS_EVENTS.clear(); schedulingEvents="[]";
+        CANVAS_WRITES.clear(); CANVAS_EVENTS.clear(); schedulingEvents="[]"; canvasCourses=COURSES; profileEmail="integration@example.edu";
     }
     String login(String account) throws Exception {
         var result=mvc.perform(post("/api/v1/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("email",account+"@coreplatform.dev","password",account+"123"))))
@@ -134,7 +137,8 @@ class IntegrationsTest {
             .andExpect(jsonPath("$.courses").value(2)).andExpect(jsonPath("$.linked_groups").value(1))
             .andExpect(jsonPath("$.matched_users").value(2)).andExpect(jsonPath("$.unmatched_users").value(1))
             .andExpect(jsonPath("$.deadline_reminders").value(1)).andExpect(jsonPath("$.announcements_forwarded").value(1))
-            .andExpect(jsonPath("$.warnings[0]").value("MATH 210: no Canvas teacher matches an active Core Faculty or Staff account"));
+            .andExpect(jsonPath("$.rosters_skipped").value(0)).andExpect(jsonPath("$.token_owner.core_user_id").isEmpty())
+            .andExpect(jsonPath("$.warnings").value(org.hamcrest.Matchers.hasItem("MATH 210: no Canvas teacher matches an active Core Faculty or Staff account")));
         assertEquals(id("faculty"),db.queryForObject("SELECT owner_id FROM contact_groups WHERE code='canvas-101'",Long.class));
         assertEquals("lms",db.queryForObject("SELECT source FROM contact_groups WHERE code='canvas-101'",String.class));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM group_members WHERE group_code='canvas-101' AND user_id=?",Integer.class,id("student")));
@@ -189,9 +193,34 @@ class IntegrationsTest {
             .andExpect(status().isForbidden());
     }
 
+    @Test void personalStudentTokenShowsTheOwnersWorkWithoutReadingRosters() throws Exception {
+        // The token belongs to the Viewer, who is only a student in SDT 213: no roster read, no course group,
+        // yet the owner's Core account gets the course's deadlines and announcements.
+        profileEmail="Viewer@coreplatform.dev";
+        canvasCourses="[{\"id\":101,\"name\":\"Software Design\",\"course_code\":\"SDT 213\",\"enrollments\":[{\"type\":\"student\"}]}]";
+        String admin=login("admin");
+        mvc.perform(post("/api/v1/integrations/canvas/sync").header("Authorization",admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.courses").value(1)).andExpect(jsonPath("$.linked_groups").value(0)).andExpect(jsonPath("$.rosters_skipped").value(1))
+            .andExpect(jsonPath("$.token_owner.core_user_id").value(id("viewer"))).andExpect(jsonPath("$.warnings.length()").value(0))
+            .andExpect(jsonPath("$.announcements_forwarded").value(1)).andExpect(jsonPath("$.deadline_reminders").value(1));
+        mvc.perform(get("/api/v1/me/canvas/upcoming").header("Authorization",login("viewer"))).andExpect(jsonPath("$.items.length()").value(2));
+        mvc.perform(get("/api/v1/me/canvas/upcoming").header("Authorization",login("student"))).andExpect(jsonPath("$.items.length()").value(0));
+        assertEquals(List.of("announcements","deadlines"),db.queryForList("SELECT category FROM notifications WHERE user_id=? ORDER BY category",String.class,id("viewer")));
+        mvc.perform(get("/api/v1/integrations/canvas").header("Authorization",admin))
+            .andExpect(jsonPath("$.token_owner.email").value("Viewer@coreplatform.dev")).andExpect(jsonPath("$.token_owner.name").value("Token Owner"));
+
+        profileEmail="nobody@example.edu";
+        mvc.perform(post("/api/v1/integrations/canvas/sync").header("Authorization",admin))
+            .andExpect(jsonPath("$.warnings[0]").value(org.hamcrest.Matchers.startsWith("No active Core account has the token owner's email nobody@example.edu")));
+        mvc.perform(get("/api/v1/me/canvas/upcoming").header("Authorization",login("viewer"))).andExpect(jsonPath("$.items.length()").value(0));
+    }
+
     @Test void canvasLinksAreRestrictedToHttpAndHtmlIsFlattened() {
         assertEquals("",CanvasService.safeLink("javascript:alert(1)"));
         assertEquals("MATH210",CanvasService.normalize("math-210"));
+        assertEquals("SDT 213",CanvasService.shortCode("SDT 213: Introduction to Software Engineering FA26 (KOLESNIKOV)"));
+        assertEquals("CS 101A",CanvasService.shortCode("cs-101a Programming"));
+        assertEquals("AUK Global Career Center",CanvasService.shortCode("AUK Global Career Center"));
         assertEquals("Hello\nworld & co",CanvasService.plainText("<p>Hello</p><p>world &amp; co</p>"));
     }
 
@@ -229,7 +258,8 @@ class IntegrationsTest {
         Instant now=Instant.now();
         if(method.equals("GET")) {
             switch(path) {
-                case "/api/v1/courses" -> reply(exchange,200,"[{\"id\":101,\"name\":\"Software Design\",\"course_code\":\"SDT 213\"},{\"id\":102,\"name\":\"Calculus\",\"course_code\":\"MATH 210\"}]");
+                case "/api/v1/courses" -> reply(exchange,200,canvasCourses);
+                case "/api/v1/users/self/profile" -> reply(exchange,200,"{\"id\":1,\"name\":\"Token Owner\",\"primary_email\":\""+profileEmail+"\",\"login_id\":\""+profileEmail+"\"}");
                 case "/api/v1/courses/101/users" -> {
                     if(!query.contains("page=2")) reply(exchange,200,"[{\"id\":1,\"name\":\"Dr. Daniel Reed\",\"email\":\"Faculty@coreplatform.dev\",\"enrollments\":[{\"type\":\"TeacherEnrollment\"}]}]",
                         "Link","<"+base+"/api/v1/courses/101/users?page=2&per_page=100>; rel=\"next\", <"+base+"/api/v1/courses/101/users?page=1>; rel=\"first\"");

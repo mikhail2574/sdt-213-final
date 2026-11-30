@@ -82,6 +82,7 @@ public class CanvasService {
             "upcoming_assignments", db.count("SELECT COUNT(*) FROM canvas_assignments WHERE due_at>=?", Timestamp.from(now)),
             "calendar_events", db.count("SELECT COUNT(*) FROM canvas_calendar_events")));
         result.put("last_sync", db.one("SELECT actor,started_at,finished_at,success,summary FROM canvas_sync_runs WHERE kind='sync' ORDER BY id DESC LIMIT 1"));
+        result.put("token_owner", lastTokenOwner());
         result.put("last_timetable", db.one("SELECT actor,started_at,finished_at,success,summary FROM canvas_sync_runs WHERE kind='timetable' ORDER BY id DESC LIMIT 1"));
         result.put("courses", db.rows("SELECT c.canvas_id,c.course_code,c.name,c.group_code,u.name AS teacher,c.canvas_users,c.matched_users,c.synced_at,"
             + "(SELECT COUNT(*) FROM canvas_assignments a WHERE a.course_id=c.canvas_id AND a.due_at>=?) AS upcoming_assignments,"
@@ -90,14 +91,23 @@ public class CanvasService {
         return result;
     }
 
+    private Object lastTokenOwner() {
+        var run = db.one("SELECT summary FROM canvas_sync_runs WHERE kind='sync' AND success=TRUE ORDER BY id DESC LIMIT 1");
+        if (run == null) return null;
+        try {
+            var owner = json.readTree(run.get("summary").toString()).path("token_owner");
+            return owner.isObject() ? json.convertValue(owner, Map.class) : null;
+        } catch (java.io.IOException e) { return null; }
+    }
+
     /** The signed-in user's Canvas work due in the next two weeks, from the last synchronization. */
     public Map<String, Object> upcoming(Jwt jwt) {
         long id = PlatformRepository.id(access.actor(jwt));
         Instant now = clock.instant();
         var items = db.rows("SELECT a.canvas_id AS id,a.title,a.due_at,a.html_url,a.points,c.course_code,c.name AS course_name FROM canvas_assignments a "
-            + "JOIN canvas_courses c ON c.canvas_id=a.course_id WHERE c.group_code IS NOT NULL AND a.due_at>=? AND a.due_at<? "
-            + "AND (c.teacher_id=? OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_code=c.group_code AND m.user_id=?)) "
-            + "ORDER BY a.due_at,a.canvas_id LIMIT 20", Timestamp.from(now), Timestamp.from(now.plus(Duration.ofDays(14))), id, id);
+            + "JOIN canvas_courses c ON c.canvas_id=a.course_id WHERE a.due_at>=? AND a.due_at<? AND (c.token_user_id=? OR (c.group_code IS NOT NULL "
+            + "AND (c.teacher_id=? OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_code=c.group_code AND m.user_id=?)))) "
+            + "ORDER BY a.due_at,a.canvas_id LIMIT 20", Timestamp.from(now), Timestamp.from(now.plus(Duration.ofDays(14))), id, id, id);
         return Map.of("configured", canvas.configured(), "items", items);
     }
 
@@ -127,17 +137,21 @@ public class CanvasService {
         }
         Map<String, Map<String, Object>> accounts = new HashMap<>();
         for (var u : db.rows("SELECT id,email,role FROM users WHERE status='Active'")) accounts.put(u.get("email").toString().toLowerCase(Locale.ROOT), u);
-        int linked = 0, matchedTotal = 0, unmatchedTotal = 0, assignmentsTotal = 0, forwarded = 0, reminders = 0;
+        var owner = tokenOwner(accounts, warnings);
+        // Only the token owner's own course list (no CANVAS_ACCOUNT_ID) says which courses they are enrolled in.
+        Long ownerId = accountId.isEmpty() && owner != null ? (Long) owner.get("core_user_id") : null;
+        int linked = 0, matchedTotal = 0, unmatchedTotal = 0, assignmentsTotal = 0, forwarded = 0, reminders = 0, rostersSkipped = 0;
         var seen = new ArrayList<Long>();
         for (var course : courses) {
             long courseId = course.path("id").asLong();
             if (courseId <= 0) continue;
             seen.add(courseId);
-            String code = cut(firstText(course.path("course_code").asText(""), course.path("name").asText(""), "course-" + courseId), 100);
+            String code = cut(shortCode(firstText(course.path("course_code").asText(""), course.path("name").asText(""), "course-" + courseId)), 100);
             String name = cut(firstText(course.path("name").asText(""), code), 255);
             // Roster: teachers, TAs and students; matched to active Core accounts by email (or Canvas login ID).
             List<JsonNode> people;
-            try { people = canvas.list("/api/v1/courses/" + courseId + "/users?include%5B%5D=email&include%5B%5D=enrollments"
+            if (learnerOnly(course)) { rostersSkipped++; people = List.of(); }
+            else try { people = canvas.list("/api/v1/courses/" + courseId + "/users?include%5B%5D=email&include%5B%5D=enrollments"
                 + "&enrollment_type%5B%5D=teacher&enrollment_type%5B%5D=ta&enrollment_type%5B%5D=student&per_page=100"); }
             catch (CanvasException e) { warn(warnings, code + ": roster unavailable (" + e.getMessage() + ")"); people = List.of(); }
             Long teacher = null, assistant = null; Set<Long> members = new TreeSet<>(); int matched = 0;
@@ -163,14 +177,17 @@ public class CanvasService {
                     groups.sync(null, "lms", "canvas-" + courseId, new GroupService.Group(cut(code.equals(name) ? name : code + " · " + name, 120), "COURSE", teacher, members));
                     groupCode = "canvas-" + courseId; linked++;
                 } catch (ResponseStatusException e) { warn(warnings, code + ": course group not updated (" + e.getReason() + ")"); }
-            } else warn(warnings, code + ": no Canvas teacher matches an active Core Faculty or Staff account");
-            db.write("INSERT INTO canvas_courses(canvas_id,course_code,name,group_code,teacher_id,canvas_users,matched_users,synced_at) VALUES(?,?,?,?,?,?,?,?) "
+            } else if (!learnerOnly(course)) warn(warnings, code + ": no Canvas teacher matches an active Core Faculty or Staff account");
+            db.write("INSERT INTO canvas_courses(canvas_id,course_code,name,group_code,teacher_id,token_user_id,canvas_users,matched_users,synced_at) VALUES(?,?,?,?,?,?,?,?,?) "
                 + "ON DUPLICATE KEY UPDATE course_code=VALUES(course_code),name=VALUES(name),group_code=VALUES(group_code),teacher_id=VALUES(teacher_id),"
-                + "canvas_users=VALUES(canvas_users),matched_users=VALUES(matched_users),synced_at=VALUES(synced_at)",
-                courseId, code, name, groupCode, groupCode == null ? null : teacher, people.size(), matched, Timestamp.from(now));
+                + "token_user_id=VALUES(token_user_id),canvas_users=VALUES(canvas_users),matched_users=VALUES(matched_users),synced_at=VALUES(synced_at)",
+                courseId, code, name, groupCode, groupCode == null ? null : teacher, ownerId, people.size(), matched, Timestamp.from(now));
             assignmentsTotal += syncAssignments(courseId, code, warnings, now);
-            if (groupCode != null) {
-                Set<Long> recipients = new HashSet<>(members); recipients.remove(teacher);
+            Set<Long> recipients = new HashSet<>();
+            if (groupCode != null) recipients.addAll(members);
+            if (ownerId != null) recipients.add(ownerId);
+            if (groupCode != null) recipients.remove(teacher);
+            if (!recipients.isEmpty()) {
                 reminders += remind(courseId, code, recipients, now);
                 forwarded += forwardAnnouncements(courseId, code, recipients, warnings, now);
             }
@@ -185,8 +202,41 @@ public class CanvasService {
         summary.put("assignments", assignmentsTotal);
         summary.put("announcements_forwarded", forwarded);
         summary.put("deadline_reminders", reminders);
+        summary.put("rosters_skipped", rostersSkipped);
+        summary.put("token_owner", owner);
         summary.put("warnings", warnings);
         return summary;
+    }
+
+    /**
+     * Who the Canvas token belongs to and the Core account with the same email, if any. With a personal token
+     * (for example a student's), that account sees the work and announcements of every course the token lists.
+     */
+    private Map<String, Object> tokenOwner(Map<String, Map<String, Object>> accounts, List<String> warnings) {
+        JsonNode profile;
+        try { profile = canvas.get("/api/v1/users/self/profile"); }
+        catch (CanvasException e) { warn(warnings, "Token owner unknown (" + e.getMessage() + ")"); return null; }
+        var owner = new LinkedHashMap<String, Object>();
+        String email = firstText(profile.path("primary_email").asText(""), profile.path("login_id").asText(""));
+        owner.put("name", profile.path("name").asText(""));
+        owner.put("email", email);
+        Map<String, Object> account = null;
+        for (String candidate : List.of(profile.path("primary_email").asText(""), profile.path("login_id").asText("")))
+            if (account == null && !candidate.isBlank()) account = accounts.get(candidate.toLowerCase(Locale.ROOT));
+        owner.put("core_user_id", account == null ? null : PlatformRepository.id(account));
+        if (account == null && accountId.isEmpty()) warn(warnings, "No active Core account has the token owner's email " + email + "; create one to see this person's Canvas work in the portal.");
+        return owner;
+    }
+
+    /** The token owner only learns in this course (student/observer), so the roster is neither needed nor read. */
+    private static boolean learnerOnly(JsonNode course) {
+        var enrollments = course.path("enrollments");
+        if (!enrollments.isArray() || enrollments.isEmpty()) return false;
+        for (var e : enrollments) {
+            String type = e.path("type").asText("").toLowerCase(Locale.ROOT);
+            if (!type.startsWith("student") && !type.startsWith("observer")) return false;
+        }
+        return true;
     }
 
     private int syncAssignments(long courseId, String code, List<String> warnings, Instant now) {
@@ -376,6 +426,14 @@ public class CanvasService {
 
     private String describe(Map<String, Object> summary) {
         try { return json.writeValueAsString(summary); } catch (com.fasterxml.jackson.core.JsonProcessingException e) { return summary.toString(); }
+    }
+
+    private static final java.util.regex.Pattern COURSE_CODE = java.util.regex.Pattern.compile("^\\s*([A-Za-z]{2,5})[ -]?(\\d{3}[A-Za-z]?)(?![A-Za-z0-9])");
+
+    /** "SDT 213: Introduction to Software Engineering FA26 (KOLESNIKOV)" -> "SDT 213"; anything else unchanged. */
+    static String shortCode(String code) {
+        var match = COURSE_CODE.matcher(code);
+        return match.find() ? match.group(1).toUpperCase(Locale.ROOT) + " " + match.group(2).toUpperCase(Locale.ROOT) : code;
     }
 
     /** "MATH 210", "math-210" and "MATH210" name the same course in Scheduling and Canvas. */

@@ -21,6 +21,8 @@ $jar = Join-Path $backendDir 'target\core-api-1.0.0.jar'
 $vite = Join-Path $frontendDir 'node_modules\vite\bin\vite.js'
 $schedulingDir = Join-Path $projectRoot 'Academic_Scheduling_Module\Project\scheduling'
 $schedulingJar = Join-Path $schedulingDir 'target\scheduling-0.0.1-SNAPSHOT.jar'
+# The Scheduling build is reproducible (fixed 1980 jar timestamps), so a stamp file records when it was built.
+$schedulingStamp = Join-Path $runDir 'scheduling-build.stamp'
 $fakeCanvas = Join-Path $PSScriptRoot 'fake-canvas.mjs'
 $secretsFile = Join-Path $runDir 'integration-secrets.json'
 $services = [ordered]@{
@@ -402,7 +404,7 @@ try {
                     $jdk21 = Find-Jdk 21
                     $sources = @(Get-ChildItem -LiteralPath (Join-Path $schedulingDir 'src\main') -Recurse -File) + @(Get-Item -LiteralPath (Join-Path $schedulingDir 'pom.xml'))
                     $newest = ($sources | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
-                    if (-not (Test-Path -LiteralPath $schedulingJar) -or (Get-Item -LiteralPath $schedulingJar).LastWriteTimeUtc -lt $newest) {
+                    if (-not (Test-Path -LiteralPath $schedulingJar) -or -not (Test-Path -LiteralPath $schedulingStamp) -or (Get-Item -LiteralPath $schedulingStamp).LastWriteTimeUtc -lt $newest) {
                         $mavenCommand = Get-Command mvn.cmd -ErrorAction SilentlyContinue
                         $maven = if ($mavenCommand) { $mavenCommand.Source } else { Join-Path $projectRoot '.tools\apache-maven-3.9.9\bin\mvn.cmd' }
                         if (-not (Test-Path -LiteralPath $maven)) { throw 'Maven was not found. Install Maven or put it in .tools\apache-maven-3.9.9.' }
@@ -411,6 +413,7 @@ try {
                         Push-Location $schedulingDir
                         try { Invoke-Logged $maven @('-B', "-Dmaven.repo.local=$projectRoot\.tools\repository", '-Dmaven.test.skip=true', 'package') 'scheduling-build.log' }
                         finally { Pop-Location; Set-LocalEnvironment 'JAVA_HOME' $jdk }
+                        Set-Content -LiteralPath $schedulingStamp -Value (Get-Date -Format o)
                     }
                     $data = (Join-Path $runDir 'scheduling-data\scheduling').Replace('\', '/')
                     foreach ($entry in @{

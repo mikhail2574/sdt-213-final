@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local stand-in for a Canvas LMS instance, for demos and development only.
 // It implements the small part of the Canvas REST API v1 that Core Platform uses:
-//   GET  /api/v1/users/self
+//   GET  /api/v1/users/self, /api/v1/users/self/profile
 //   GET  /api/v1/courses                       (Link-header pagination, per_page)
 //   GET  /api/v1/accounts/:id/courses
 //   GET  /api/v1/courses/:id/users              (include[]=email, include[]=enrollments)
@@ -113,6 +113,8 @@ const server = createServer(async (req, res) => {
   try {
     let m
     if (req.method === 'GET' && path === '/api/v1/users/self') return send(res, 200, { id: 1, name: 'Core Platform integration' })
+    if (req.method === 'GET' && path === '/api/v1/users/self/profile')
+      return send(res, 200, { id: 1, name: 'Core Platform integration', primary_email: 'canvas-integration@example.edu', login_id: 'canvas-integration@example.edu' })
     if (req.method === 'GET' && (path === '/api/v1/courses' || /^\/api\/v1\/accounts\/[^/]+\/courses$/.test(path))) return paged(res, url, courses.map(courseJson))
     if (req.method === 'GET' && (m = path.match(/^\/api\/v1\/courses\/(\d+)\/users$/))) {
       const course = courses.find(c => c.id === Number(m[1]))

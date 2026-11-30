@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { integrationsApi, type CanvasRun, type CanvasSyncResult, type TimetableResult } from '../../api/integrationsApi'
+import { integrationsApi, type CanvasRun, type CanvasSyncResult, type CanvasTokenOwner, type TimetableResult } from '../../api/integrationsApi'
 import Alert from '../../components/ui/Alert'
 import AsyncView from '../../components/ui/AsyncView'
 import Badge from '../../components/ui/Badge'
@@ -27,6 +27,26 @@ function RunLine({ run, label }: { run: CanvasRun | null; label: string }) {
   )
 }
 
+function TokenOwner({ owner }: { owner: CanvasTokenOwner | null }) {
+  if (!owner) return null
+  return (
+    <p className="text-sm">
+      Token owner: {owner.name || 'unknown'}
+      {owner.email ? ` (${owner.email})` : ''}{' '}
+      {owner.core_user_id ? (
+        <Badge tone="blue">Linked to Core account #{owner.core_user_id}</Badge>
+      ) : (
+        <>
+          <Badge tone="rose">No Core account</Badge>
+          <span className="mt-1 block text-muted">
+            Create a Core account with this email to show this person's own Canvas deadlines and announcements in the portal.
+          </span>
+        </>
+      )}
+    </p>
+  )
+}
+
 function SyncSummary({ result }: { result: CanvasSyncResult }) {
   return (
     <Alert tone={result.warnings.length ? 'info' : 'success'}>
@@ -35,6 +55,7 @@ function SyncSummary({ result }: { result: CanvasSyncResult }) {
         {plural(result.matched_users, 'Canvas user')} matched to Core accounts ({result.unmatched_users} without a Core account),{' '}
         {plural(result.assignments, 'upcoming assignment')}, {plural(result.announcements_forwarded, 'announcement')} forwarded and{' '}
         {plural(result.deadline_reminders, 'deadline reminder')} sent.
+        {result.rosters_skipped > 0 && ` Rosters of ${plural(result.rosters_skipped, 'course')} were not read, because the token owner is only a student there.`}
       </p>
       {result.warnings.length > 0 && (
         <ul className="mt-2 list-disc pl-5">
@@ -116,6 +137,7 @@ export default function IntegrationsPage() {
                 </div>
               </Card>
               <RunLine run={data.last_sync} label="Last synchronization" />
+              <TokenOwner owner={data.token_owner} />
               {data.courses.length === 0 ? (
                 <EmptyState message="No Canvas courses synchronized yet." />
               ) : (

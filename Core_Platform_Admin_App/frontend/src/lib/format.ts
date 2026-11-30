@@ -34,7 +34,8 @@ export function formatRelative(value?: string | null): string {
   const match = UNITS.find(([, size]) => Math.abs(seconds) >= size)
   if (!match) return 'Just now'
   const [unit, size] = match
-  return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(seconds / size), unit)
+  // The interface is English, so relative times are too ("in 4 days"), whatever the browser language.
+  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(Math.round(seconds / size), unit)
 }
 
 export function greeting(date = new Date()): string {

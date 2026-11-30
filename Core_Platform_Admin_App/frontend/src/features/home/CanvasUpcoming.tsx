@@ -3,9 +3,11 @@ import Badge from '../../components/ui/Badge'
 import EmptyState from '../../components/ui/EmptyState'
 import Loader from '../../components/ui/Loader'
 import useAsync from '../../hooks/useAsync'
-import { formatDateTime, formatRelative } from '../../lib/format'
+import { formatRelative } from '../../lib/format'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+/** "Tue 1 Dec, 22:59" in the viewer's time zone. */
+const DUE = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Canvas assignments due in the next two weeks for the user's synchronized courses. */
 export default function CanvasUpcoming() {
@@ -31,7 +33,7 @@ export default function CanvasUpcoming() {
                 <span className="font-medium">{item.title}</span>
               )}
               <p className="text-sm text-muted">
-                {item.course_code} · due {formatDateTime(item.due_at)}
+                {item.course_code} · due {DUE.format(new Date(item.due_at))}
                 {item.points != null ? ` · ${item.points} pts` : ''}
               </p>
             </div>

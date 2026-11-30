@@ -74,10 +74,12 @@ Academic Scheduling (Team 3) is included as the Git submodule `../Academic_Sched
 ```
 
 In addition to the normal start, this builds and starts Academic Scheduling on http://127.0.0.1:8081
-(`core` profile, JDK 21+, H2 file database in `.toolsun\scheduling-data`) and, unless `backend/.env`
+(`core` profile, JDK 21+, H2 file database in `.tools
+un\scheduling-data`) and, unless `backend/.env`
 names a real Canvas, the local fake Canvas on http://127.0.0.1:8090 (`scripts/fake-canvas.mjs`,
 in-memory demo courses). A random Scheduling module key and Canvas token are generated once into the
-ignored `.toolsun\integration-secrets.json`. `dev.cmd stop` stops these processes too.
+ignored `.tools
+un\integration-secrets.json`. `dev.cmd stop` stops these processes too.
 
 What the integration does:
 
@@ -103,6 +105,11 @@ and use **Publish timetable**. The fake Canvas page at http://127.0.0.1:8090 lis
 To use a real Canvas, set `CANVAS_BASE_URL` (HTTPS) and `CANVAS_API_TOKEN` in `backend/.env` (see
 `.env.example`); a teacher token synchronizes that teacher's courses, an admin token with
 `CANVAS_ACCOUNT_ID` the account's courses. People are matched by their Canvas email or login ID.
+A personal token (for example a student's) also works: the token owner's Core account, found by the
+same email, sees the deadlines of every course the token lists and receives their announcements, and the
+rosters of courses where the owner is only a student are not read. **Integrations** shows whom the token
+belongs to and whether a Core account is linked. Against a university Canvas, consider `CANVAS_AUTO_SYNC=false`
+and **Sync now** to keep the load low.
 Canvas announcements and reminders are emailed when mail is enabled; use Mailpit mode for demos.
 
 ### Manual start

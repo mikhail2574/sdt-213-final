@@ -56,6 +56,13 @@ export interface CanvasCourse {
   calendar_events: number
 }
 
+/** Who the Canvas token belongs to, and the Core account with the same email (null when there is none). */
+export interface CanvasTokenOwner {
+  name: string
+  email: string
+  core_user_id: number | null
+}
+
 export interface CanvasStatus {
   configured: boolean
   problem: string | null
@@ -66,6 +73,7 @@ export interface CanvasStatus {
   running: boolean
   counts: { courses: number; linked_groups: number; matched_users: number; upcoming_assignments: number; calendar_events: number }
   last_sync: CanvasRun | null
+  token_owner: CanvasTokenOwner | null
   last_timetable: CanvasRun | null
   courses: CanvasCourse[]
 }
@@ -78,6 +86,8 @@ export interface CanvasSyncResult {
   assignments: number
   announcements_forwarded: number
   deadline_reminders: number
+  rosters_skipped: number
+  token_owner: CanvasTokenOwner | null
   warnings: string[]
 }
 

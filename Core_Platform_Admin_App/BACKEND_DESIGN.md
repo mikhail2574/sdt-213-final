@@ -246,6 +246,9 @@ origins, except `http://localhost`. `CanvasService` runs on demand and every 15 
   `deadlines` notice goes to members 24 hours before the due time;
 - announcements from the last 14 days are forwarded once (`canvas_announcements`) as `announcements`
   notices, converted to plain text; only http(s) links are kept;
+- the token owner (`/users/self/profile`) is matched to a Core account by email; without `CANVAS_ACCOUNT_ID`
+  every listed course records it (`token_user_id`, V10), so a personal token feeds that person's deadlines,
+  reminders and announcements; rosters are skipped where the owner is only a student or observer;
 - `POST /integrations/canvas/timetable` reads the term from Scheduling with the administrator's session
   (`/api/terms`, `/api/calendar?view=TERM`), matches course codes ignoring case and punctuation, and
   creates/updates/deletes Canvas calendar events. `canvas_calendar_events` stores a SHA-256 fingerprint
