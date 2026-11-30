@@ -17,7 +17,9 @@ const ROLES: { account: string; start: RegExp; pages: string[] }[] = [
 ]
 
 async function openPage(page: Page, label: string) {
-  await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
+  // A link may carry an unread counter, e.g. "Notifications 4 unread".
+  const name = new RegExp(`^${label.replace(/[&()]/g, '\\$&')}( \\d+ unread)?$`)
+  await page.getByRole('navigation').getByRole('link', { name }).click()
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: /Loading|Checking|Collecting/ })).toHaveCount(0, { timeout: 15000 })
   await expect(page.getByRole('alert'), `${label} shows an error`).toHaveCount(0)
