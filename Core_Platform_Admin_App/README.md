@@ -13,6 +13,9 @@ docker compose up -d --wait
 mvn spring-boot:run
 ```
 
+On a new database, run the first start with `FLYWAY_USER=root FLYWAY_PASSWORD=local_root_password`:
+migration V7 creates triggers, which MySQL allows only for a privileged user. Later starts need no override.
+
 In a second terminal:
 
 ```sh
@@ -119,6 +122,9 @@ The Java integration tests independently exercise those API contracts against an
 An optional browser test uses a real API: set `LIVE_API_TEST=1` and run `npm test` with a disposable,
 seeded backend on port 8000. It creates test users, messages and announcements; use a test database.
 The Vite server uses port 5173 strictly because the backend allows that development origin.
+Stop other applications on port 5173 before `npm test`: Playwright reuses a server that is already running there.
+The Phase II test cases TC1-TC35 are in `backend/src/test/java/dev/coreplatform/testplan` (API) and
+`frontend/tests/test-plan.spec.ts` (browser).
 
 ## Remaining requirements
 

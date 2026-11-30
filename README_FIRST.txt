@@ -5,12 +5,15 @@ Team members:
 - Yaroslav Kalinichenko
 - Vladyslav Konrad
 
-SUBMISSION DOCUMENT
+FINAL REPORT (PHASE IV)
+Core_Platform_Admin_Final_Report.docx
+All phases in one Word document: Project Overview, User's Guide, Project
+Schedule, Use Cases, CRC Cards, Class Diagram, Test Plan, Implementation,
+Testing Report (TC1-TC35), Conclusions and Links.
+
+PHASE II DOCUMENT
 Core_Platform_Admin_Project_Submission.docx
-The single Word document for Phase II: Project Overview, User's Guide,
-Project Schedule, Use Case Diagram and Scenarios, Object Identification
-and CRC Cards, Class Diagram and Class Descriptions, Test Plan and
-Initial Prototype.
+The Phase II submission, kept for reference.
 
 DIAGRAMS (draw.io)
 use-case-diagram.drawio.png
