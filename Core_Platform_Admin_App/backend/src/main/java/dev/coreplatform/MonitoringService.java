@@ -16,10 +16,11 @@ public class MonitoringService {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final org.springframework.core.env.Environment env;
+    private final CanvasClient canvas;
     private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
-    public MonitoringService(ModuleService modules,PlatformRepository db,NotificationService notifications,org.springframework.transaction.PlatformTransactionManager manager,Clock clock,org.springframework.core.env.Environment env) {
+    public MonitoringService(ModuleService modules,PlatformRepository db,NotificationService notifications,org.springframework.transaction.PlatformTransactionManager manager,Clock clock,org.springframework.core.env.Environment env,CanvasClient canvas) {
         this.modules=modules; this.db=db; this.notifications=notifications; this.transactions=new TransactionTemplate(manager); this.clock=clock;
-        this.env=env;
+        this.env=env; this.canvas=canvas;
     }
     @Scheduled(fixedDelayString="${app.monitor-poll-ms:30000}",initialDelayString="${app.monitor-initial-ms:10000}")
     public void checkAll() {
@@ -45,6 +46,13 @@ public class MonitoringService {
         String mailState=!env.getProperty("app.mail-enabled",Boolean.class,false)?"Disabled":
             db.count("SELECT COUNT(*) FROM email_outbox WHERE sent_at IS NULL AND attempts>0")>0?"Degraded":heartbeat("email",60);
         save("email",mailState,0);
+        if(!canvas.configured()) save("canvas","Disabled",0);
+        else {
+            long start=System.nanoTime(); String canvasState;
+            try { canvas.get("/api/v1/users/self"); canvasState=System.nanoTime()-start>2_000_000_000L?"Degraded":"Operational"; }
+            catch(CanvasClient.CanvasException e) { canvasState="Down"; }
+            save("canvas",canvasState,(System.nanoTime()-start)/1_000_000);
+        }
     }
     private void save(String code,String finalState,long latency) {
             transactions.executeWithoutResult(tx->{
@@ -64,7 +72,7 @@ public class MonitoringService {
         var rows=new ArrayList<Map<String,Object>>();
         rows.add(Map.of("code","core","state","Operational","checked_at",clock.instant().toString(),"latency_ms",0));
         rows.addAll(db.rows("SELECT m.code,m.name,CASE WHEN m.enabled=FALSE THEN 'Disabled' ELSE COALESCE(s.state,'Unknown') END AS state,s.latency_ms,s.checked_at FROM connected_modules m LEFT JOIN service_status s ON s.code=m.code ORDER BY m.code"));
-        for(String code:List.of("database","identity","gateway","audit","email")) {
+        for(String code:List.of("database","identity","gateway","audit","email","canvas")) {
             var status=db.one("SELECT code,state,latency_ms,checked_at FROM service_status WHERE code=?",code);
             rows.add(status==null?Map.of("code",code,"state","Unknown","checked_at",clock.instant().toString(),"latency_ms",0):status);
         }

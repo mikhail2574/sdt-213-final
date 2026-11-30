@@ -15,6 +15,7 @@ import RegisterPage from '../features/auth/RegisterPage'
 import DashboardPage from '../features/dashboard/DashboardPage'
 import DirectoryPage from '../features/directory/DirectoryPage'
 import HomePage from '../features/home/HomePage'
+import IntegrationsPage from '../features/integrations/IntegrationsPage'
 import MessagesPage from '../features/messages/MessagesPage'
 import NotificationsPage from '../features/notifications/NotificationsPage'
 import ProfilePage from '../features/profile/ProfilePage'
@@ -68,6 +69,7 @@ export default function AppRoutes() {
             </Route>
             <Route element={<RequirePermission permission={P.SETTINGS_MANAGE} />}>
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="integrations" element={<IntegrationsPage />} />
             </Route>
             <Route element={<RequirePermission permission={P.DASHBOARD_VIEW} />}>
               <Route path="status" element={<SystemStatusPage />} />

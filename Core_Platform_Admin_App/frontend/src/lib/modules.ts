@@ -1,6 +1,6 @@
 /** Connected modules of the platform, by backend module code. */
 const MODULES: Record<string, { name: string; description: string }> = {
-  lms: { name: 'LMS Core', description: 'Courses, materials and grades' },
+  lms: { name: 'LMS Core', description: 'Canvas courses, materials and grades' },
   sis: { name: 'SIS', description: 'Registration and student records' },
   scheduling: { name: 'Academic Scheduling', description: 'Timetables and rooms' },
   admissions: { name: 'Admissions', description: 'Applications and enrollment' },

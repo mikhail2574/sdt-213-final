@@ -17,6 +17,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'modules.sis': 'Open SIS',
   'modules.scheduling': 'Open Academic Scheduling',
   'modules.admissions': 'Open Admissions',
+  'scheduling.manage': 'Act as Scheduler in Academic Scheduling',
 }
 
 export const ROLE_DESCRIPTIONS: Record<RoleCode, string> = {

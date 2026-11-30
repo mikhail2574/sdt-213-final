@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   audit: 'Activity log',
   email: 'Email delivery',
   monitoring: 'Monitoring',
+  canvas: 'Canvas LMS',
 }
 
 export function healthTone(state: ServiceState): Tone {

@@ -10,7 +10,7 @@ import static org.springframework.http.HttpStatus.*;
 public class AccessService {
     private final UserRepository users;
     private final PlatformRepository db;
-    public static final Set<String> CODES=Set.of("users.view","users.create","users.edit","roles.manage","dashboard.view","audit.view","reports.view","settings.manage","announcements.send","directory.view","messages.send","modules.lms","modules.sis","modules.scheduling","modules.admissions");
+    public static final Set<String> CODES=Set.of("users.view","users.create","users.edit","roles.manage","dashboard.view","audit.view","reports.view","settings.manage","announcements.send","directory.view","messages.send","modules.lms","modules.sis","modules.scheduling","modules.admissions","scheduling.manage");
     public AccessService(UserRepository users,PlatformRepository db) { this.users=users; this.db=db; }
     public Map<String,Object> actor(Jwt jwt) {
         if(jwt!=null && jwt.hasClaim("module")) throw new ResponseStatusException(UNAUTHORIZED,"Module-scoped tokens cannot call user endpoints");

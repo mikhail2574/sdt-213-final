@@ -17,7 +17,8 @@ services:
     volumes:
       - core_mysql:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql --protocol=TCP --connect-timeout=3 -h 127.0.0.1 -u$$MYSQL_USER -D $$MYSQL_DATABASE --batch --skip-column-names -e 'SELECT 1'"]
+      start_period: 30s
       interval: 5s
       timeout: 5s
       retries: 30

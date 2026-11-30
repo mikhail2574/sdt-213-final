@@ -226,7 +226,7 @@ class PlatformApiTest {
         assertEquals(4,notices);
         monitoring.checkAll();
         assertEquals(notices,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE user_id=? AND category='system'",Integer.class,id("admin")));
-        mvc.perform(get("/api/v1/admin/dashboard").header("Authorization",login("admin"))).andExpect(jsonPath("$.services.length()").value(11));
+        mvc.perform(get("/api/v1/admin/dashboard").header("Authorization",login("admin"))).andExpect(jsonPath("$.services.length()").value(12));
     }
     @Test void courseOwnershipAndMembershipAreCheckedOnEveryRequest() throws Exception {
         String faculty=login("faculty"),student=login("student"),staff=login("staff");

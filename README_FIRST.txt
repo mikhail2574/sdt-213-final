@@ -25,4 +25,14 @@ SUPPORTING TEAM DOCUMENTS
 
 RUNNABLE PROJECT
 Core_Platform_Admin_App/
+Windows quick start from this folder: .\dev.cmd
+Stop local servers and containers: .\dev.cmd stop
 Open its README.md for launch instructions and demo credentials.
+
+INTEGRATED MODULES
+Academic_Scheduling_Module/  (Git submodule: Team 3's Academic Scheduling,
+                              branch feature/core-platform-updates)
+Clone with: git clone --recurse-submodules <repo-url>
+Existing clone: git submodule update --init
+Start Core + Academic Scheduling + local fake Canvas: .\dev.cmd -Integrations
+Canvas LMS: see "Integrations" in Core_Platform_Admin_App/README.md.

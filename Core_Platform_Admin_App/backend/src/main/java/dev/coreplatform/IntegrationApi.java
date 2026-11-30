@@ -18,7 +18,10 @@ public class IntegrationApi {
     private final PlatformRepository db;
     private final AuditRepository audit;
     private final SsoService sso;
-    public IntegrationApi(GroupService groups,ModuleService modules,AccessService access,JwtDecoder decoder,PlatformRepository db,AuditRepository audit,SsoService sso) { this.groups=groups; this.modules=modules; this.access=access; this.decoder=decoder; this.db=db; this.audit=audit; this.sso=sso; }
+    private final StaffDirectoryService staff;
+    public IntegrationApi(GroupService groups,ModuleService modules,AccessService access,JwtDecoder decoder,PlatformRepository db,AuditRepository audit,SsoService sso,StaffDirectoryService staff) { this.groups=groups; this.modules=modules; this.access=access; this.decoder=decoder; this.db=db; this.audit=audit; this.sso=sso; this.staff=staff; }
+    /** Academic Scheduling's instructor and scheduler directory; server-to-server with the Scheduling module key. */
+    @GetMapping("/integrations/staff") public List<Map<String,Object>> staff(@RequestHeader(value="X-Module-Key",required=false) String key) { return staff.staff(key); }
     @GetMapping("/groups") public List<Map<String,Object>> groups(@AuthenticationPrincipal Jwt jwt) { return groups.list(jwt); }
     @PutMapping("/integrations/groups/{code}") public Map<String,Object> sync(@AuthenticationPrincipal Jwt jwt,@RequestHeader(value="X-Module-Key",required=false) String key,@PathVariable String code,@Valid @RequestBody GroupService.Group body) {
         return groups.sync(jwt,key==null && jwt!=null?null:modules.authenticate(key),code,body);
@@ -34,7 +37,9 @@ public class IntegrationApi {
         try { user=access.moduleActor(token,module); } catch(ResponseStatusException e) { return Map.of("active",false); }
         var permissions=access.permissions(user);
         if(!permissions.contains("modules."+module)) return Map.of("active",false);
-        return Map.of("active",true,"sub",token.getSubject(),"exp",token.getExpiresAt().getEpochSecond(),"role",user.get("role"),"permissions",permissions,"module",module);
+        // "role" is the effective role: Staff with console access is reported as Operator or Viewer.
+        return Map.of("active",true,"sub",token.getSubject(),"exp",token.getExpiresAt().getEpochSecond(),"role",access.role(user),"permissions",permissions,"module",module,
+            "department",Objects.toString(user.get("department"),""),"name",user.get("name"),"email",user.get("email"));
     }
     public record Launch(@jakarta.validation.constraints.NotBlank String code) {}
     public record Exchange(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=128) String ticket) { @Override public String toString() { return "Exchange[REDACTED]"; } }

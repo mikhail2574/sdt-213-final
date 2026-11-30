@@ -193,3 +193,45 @@ test('roles page is read-only for console users who are not administrators', asy
   await expect(page.getByRole('cell', { name: /View users and roles/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit permissions' })).toHaveCount(0)
 })
+
+test('home shows the week from Academic Scheduling and Canvas deadlines; a module 401 keeps the session', async ({ page }) => {
+  const faculty = { ...admin, id: 3, name: 'Dr. Daniel Reed', role: 'Faculty', permissions: ['messages.send'], modules: [{ code: 'scheduling', name: 'Academic Scheduling' }, { code: 'lms', name: 'LMS Core' }] }
+  await signIn(page, faculty)
+  await page.route('**/api/v1/modules/scheduling/api/calendar?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('view')).toBe('WEEK')
+    return route.fulfill({ json: { scope: 'WEEK', from: '2026-11-30', to: '2026-12-06', enrollmentAvailable: true, events: [
+      { sectionId: 's1', courseCode: 'SDT 213', courseTitle: 'Software Design', sectionNumber: '01', date: '2026-11-30', start: '09:00:00', end: '10:15:00',
+        roomName: 'Founders 110', building: 'Founders', instructors: [{ id: '3', name: '3' }], termName: 'Fall 2026', termStatus: 'PUBLISHED' }] } })
+  })
+  await page.route('**/api/v1/me/canvas/upcoming', route => route.fulfill({ json: { configured: true, items: [
+    { id: 501, title: 'Lab 6', due_at: new Date(Date.now() + 3600_000).toISOString(), html_url: 'https://canvas.example/a/501', points: 10, course_code: 'SDT 213', course_name: 'Software Design' }] } }))
+  await page.goto('/home')
+  await expect(page.getByText('SDT 213-01 · Software Design')).toBeVisible()
+  await expect(page.getByText('Founders 110, Founders')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Lab 6' })).toHaveAttribute('href', 'https://canvas.example/a/501')
+
+  await page.route('**/api/v1/modules/scheduling/api/calendar?*', route => route.fulfill({ status: 401, json: { detail: 'Invalid' } }))
+  await page.reload()
+  await expect(page.getByText('Academic Scheduling has no timetable role for your account.')).toBeVisible()
+  await expect(page).toHaveURL(/\/home$/)
+})
+
+test('administrator publishes a Scheduling term to Canvas from Integrations', async ({ page }) => {
+  await signIn(page)
+  const status = { configured: true, problem: null, base_url: 'https://canvas.example', account_id: null, auto_sync: true, time_zone: 'Europe/Kyiv', running: false,
+    counts: { courses: 1, linked_groups: 1, matched_users: 3, upcoming_assignments: 2, calendar_events: 0 },
+    last_sync: { actor: 'admin@coreplatform.dev', started_at: '2026-11-30T10:00:00Z', finished_at: '2026-11-30T10:00:01Z', success: true, summary: '{}' },
+    last_timetable: null,
+    courses: [{ canvas_id: 101, course_code: 'SDT 213', name: 'Software Design', group_code: 'canvas-101', teacher: 'Dr. Daniel Reed', canvas_users: 4, matched_users: 3, synced_at: '2026-11-30T10:00:00Z', upcoming_assignments: 2, calendar_events: 0 }] }
+  await page.route('**/api/v1/integrations/canvas', route => route.fulfill({ json: status }))
+  await page.route('**/api/v1/integrations/canvas/timetable', route => {
+    expect(route.request().postDataJSON()).toEqual({ term: 'Fall 2026' })
+    return route.fulfill({ json: { term: 'Fall 2026', term_id: 't1', meetings: 30, created: 28, updated: 0, unchanged: 0, deleted: 0, unmatched_courses: ['BIO 101'] } })
+  })
+  await page.goto('/admin/integrations')
+  await expect(page.getByText('canvas-101')).toBeVisible()
+  await page.getByLabel('Scheduling term').fill('Fall 2026')
+  await page.getByRole('button', { name: 'Publish timetable' }).click()
+  await expect(page.getByText('Canvas calendars: 28 created, 0 updated, 0 unchanged, 0 removed.', { exact: false })).toBeVisible()
+  await expect(page.getByText('No Canvas course has these course codes: BIO 101.')).toBeVisible()
+})

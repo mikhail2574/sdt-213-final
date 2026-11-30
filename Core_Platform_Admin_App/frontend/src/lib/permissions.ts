@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   REPORTS_VIEW: 'reports.view',
   SETTINGS_MANAGE: 'settings.manage',
   AUDIT_VIEW: 'audit.view',
+  SCHEDULING_MANAGE: 'scheduling.manage',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

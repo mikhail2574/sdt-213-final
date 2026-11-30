@@ -1,0 +1,4 @@
+[submodule "Academic_Scheduling_Module"]
+	path = Academic_Scheduling_Module
+	url = https://github.com/MOvcharenko/ItSE-Final-Group-3.git
+	branch = feature/core-platform-updates

@@ -16,6 +16,11 @@ interface RequestOptions {
   params?: QueryParams
   /** Send the bearer token (default true). */
   auth?: boolean
+  /**
+   * A 401 here comes from a connected module (through the gateway), not from the Core session,
+   * so it must not sign the user out of the portal.
+   */
+  upstream?: boolean
 }
 
 export interface DownloadedFile {
@@ -54,7 +59,7 @@ function buildUrl(path: string, params?: QueryParams) {
   return BASE_URL + path + (queryString ? `?${queryString}` : '')
 }
 
-async function send(path: string, { method = 'GET', body, params, auth = true }: RequestOptions = {}) {
+async function send(path: string, { method = 'GET', body, params, auth = true, upstream = false }: RequestOptions = {}) {
   const token = auth ? tokenStore.get() : null
   const headers: Record<string, string> = {}
   // Files (profile photo) are sent as raw bytes with their own type; everything else is JSON.
@@ -77,7 +82,7 @@ async function send(path: string, { method = 'GET', body, params, auth = true }:
     const data: { detail?: unknown } = await response.json().catch(() => ({}))
     const message = typeof data.detail === 'string' ? data.detail : `Request failed (${response.status})`
     // An authenticated request rejected with 401 means the session is gone (expired, revoked or idle timeout).
-    if (response.status === 401 && token && token === tokenStore.get()) unauthorizedHandler?.()
+    if (response.status === 401 && !upstream && token && token === tokenStore.get()) unauthorizedHandler?.()
     throw new ApiError(message, response.status)
   }
   return response

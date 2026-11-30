@@ -24,6 +24,7 @@ export const CONSOLE_NAV: NavItem[] = [
   { to: '/admin/users', label: 'Users', permission: P.USERS_VIEW },
   { to: '/admin/roles', label: 'Roles & access', permission: P.USERS_VIEW },
   { to: '/admin/settings', label: 'Settings', permission: P.SETTINGS_MANAGE },
+  { to: '/admin/integrations', label: 'Integrations', permission: P.SETTINGS_MANAGE },
   { to: '/admin/status', label: 'System status', permission: P.DASHBOARD_VIEW },
   { to: '/admin/audit', label: 'Activity log', permission: P.AUDIT_VIEW },
 ]

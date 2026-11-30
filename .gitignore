@@ -4,5 +4,6 @@
 # Generated frontend builds at any depth
 dist/
 *.log
+.env
 **/test-results/
 **/playwright-report/

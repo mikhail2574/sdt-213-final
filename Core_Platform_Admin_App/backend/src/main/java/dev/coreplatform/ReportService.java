@@ -43,7 +43,13 @@ public class ReportService {
     }
     private Map<String,Object> fetch(String code,String period,boolean faculty,Map<String,Object> u,String bearer) {
             try {
-                String query="period="+URLEncoder.encode(period,StandardCharsets.UTF_8)+(faculty?"&faculty_id="+u.get("id"):"");
+                String target=period;
+                if("scheduling".equals(code)) {
+                    // Scheduling reports by term ID; Core reports by term name, so resolve the name first.
+                    target=schedulingTerm(period,bearer);
+                    if(target==null) return Map.<String,Object>of("module",code,"error","No Scheduling term named "+period);
+                }
+                String query="period="+URLEncoder.encode(target,StandardCharsets.UTF_8)+(faculty?"&faculty_id="+u.get("id"):"");
                 var reply=modules.request(code,"/reports",query,"GET",bearer,null,null);
                 if(reply.status()!=200) return Map.<String,Object>of("module",code,"error","HTTP "+reply.status());
                 var node=json.readTree(reply.body());
@@ -54,6 +60,17 @@ public class ReportService {
                     entries.add(Map.of("module",code,"metric",row.get("metric").asText(),"value",row.get("value").asText()));
                 }
                 return Map.<String,Object>of("module",code,"rows",entries);
-            } catch(Exception e) { return Map.<String,Object>of("module",code,"error","Unavailable or not configured"); }
+            } catch(SchedulingStatus e) { return Map.<String,Object>of("module",code,"error",e.getMessage()); }
+            catch(Exception e) { return Map.<String,Object>of("module",code,"error","Unavailable or not configured"); }
+    }
+    private static final class SchedulingStatus extends RuntimeException { SchedulingStatus(String message) { super(message,null,false,false); } }
+    /** The ID of the Scheduling term whose name (or ID) is the requested period, or null when there is none. */
+    String schedulingTerm(String period,String bearer) throws java.io.IOException {
+        var reply=modules.request("scheduling","/api/terms",null,"GET",bearer,null,null);
+        if(reply.status()!=200) throw new SchedulingStatus("HTTP "+reply.status());
+        var terms=json.readTree(reply.body());
+        if(!terms.isArray()) throw new SchedulingStatus("Invalid report contract");
+        for(var term:terms) if(period.equalsIgnoreCase(term.path("name").asText()) || period.equals(term.path("id").asText())) return term.path("id").asText();
+        return null;
     }
 }

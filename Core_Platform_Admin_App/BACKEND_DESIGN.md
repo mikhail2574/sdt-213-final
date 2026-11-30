@@ -87,7 +87,12 @@ The existing `/admin/users` GET/POST/PATCH routes remain compatible with the cur
 | POST `/auth/email-link` | `{token,password?,confirm_password?}` → confirmation session or reset result | Single-use link |
 | POST `/auth/module-ticket` | `{code}` → one-use HTTPS launch URL, valid 60 seconds | Signed in, permitted module |
 | POST `/auth/module-exchange` | `{ticket}` → module-bound token | Matching server module key |
-| POST `/auth/introspect` | `{token}` → active, role, permissions, expiry | Server module key |
+| POST `/auth/introspect` | `{token}` → active, effective role, permissions, expiry, department, name, email | Server module key |
+| GET `/integrations/staff` | Active Faculty (`INSTRUCTOR`) and `scheduling.manage` holders (`SCHEDULER`) with departments | Scheduling module key |
+| GET `/integrations/canvas` | Canvas connection, counts, last runs and synchronized courses | Administrator |
+| POST `/integrations/canvas/sync` | Courses → course groups, assignments, announcements, reminders → summary | Administrator + `settings.manage` |
+| POST `/integrations/canvas/timetable` | `{term}` → publish a published Scheduling term to Canvas calendars | Administrator + `settings.manage` |
+| GET `/me/canvas/upcoming` | Own Canvas assignments due in the next 14 days | Signed in |
 | GET `/me` | Profile, `permissions`, enabled `modules`, `email_preferences` | Signed in |
 | PATCH `/me` | Preferred name, phone, personal email, HTTPS photo URL, category→boolean `email_preferences`, current/new password | Own account only |
 | GET/POST/DELETE `/me/photo` | Private image download, validated PNG/JPEG upload or removal | Own account only |
@@ -219,6 +224,36 @@ The module must call introspection, enforce the returned permissions and validat
 specific courses/records. The shared-secret contract requires agreement, provisioning and
 end-to-end tests with independently deployed modules. These contracts do not prove that other
 teams already implement them.
+
+## Academic Scheduling and Canvas LMS
+
+Academic Scheduling (submodule `Academic_Scheduling_Module`, Team 3) validates every request by calling
+`/auth/introspect`, so Core decides who is a Scheduler: introspection returns the effective role
+(Operator/Viewer for Staff with console access), the account's `department`, `name` and `email`, and
+V9 adds the `scheduling.manage` permission to Administrator and Operator. Settings reject it for Viewer,
+Student and Applicant. `GET /integrations/staff` gives Scheduling the instructor list in its own role
+names, with the same mapping Scheduling applies to introspection. Report fan-out resolves the period
+name to a Scheduling term ID through `GET /api/terms`, because Scheduling reports by term ID.
+
+Canvas is the platform's LMS. `CanvasClient` uses one server-side token (never logged), follows
+`Link: rel="next"` pagination only on the configured origin (at most 50 pages) and accepts only HTTPS
+origins, except `http://localhost`. `CanvasService` runs on demand and every 15 minutes:
+
+- courses and rosters (`/courses/:id/users?include[]=email&include[]=enrollments`) become course groups
+  `canvas-<course id>` through `GroupService` with source `lms`; people match by Canvas email or login ID,
+  the first Teacher (or TA) with an active Faculty/Staff account owns the group;
+- assignments due from yesterday to 60 days ahead are stored in `canvas_assignments` for the portal; a single
+  `deadlines` notice goes to members 24 hours before the due time;
+- announcements from the last 14 days are forwarded once (`canvas_announcements`) as `announcements`
+  notices, converted to plain text; only http(s) links are kept;
+- `POST /integrations/canvas/timetable` reads the term from Scheduling with the administrator's session
+  (`/api/terms`, `/api/calendar?view=TERM`), matches course codes ignoring case and punctuation, and
+  creates/updates/deletes Canvas calendar events. `canvas_calendar_events` stores a SHA-256 fingerprint
+  per meeting, so re-publishing sends only changes. At most 2,000 meetings per publish.
+
+Each run is recorded in `canvas_sync_runs` and the audit log; only one run executes at a time (409 otherwise).
+No database transaction spans a Canvas or Scheduling call. Tests: `IntegrationsTest` runs both flows against
+local fake Canvas and Scheduling servers; `scripts/fake-canvas.mjs` serves the same API subset for demos.
 
 ## Traceability and remaining work
 

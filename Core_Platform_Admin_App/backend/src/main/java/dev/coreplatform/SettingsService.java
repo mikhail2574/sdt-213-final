@@ -50,7 +50,8 @@ public class SettingsService {
             if(!r.code().equals("Administrator") && !Collections.disjoint(r.permissions(),Set.of("roles.manage","settings.manage","audit.view"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Administrative permissions require Administrator role");
             if(r.code().equals("Administrator") && !r.permissions().containsAll(Set.of("roles.manage","settings.manage","users.view","users.edit"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Cannot remove administrator recovery permissions");
             if(!Set.of("Administrator","Operator","Viewer").contains(r.code()) && !Collections.disjoint(r.permissions(),Set.of("users.view","users.edit","users.create","dashboard.view"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Console permissions require console access");
-            if(r.code().equals("Viewer") && !Collections.disjoint(r.permissions(),Set.of("users.edit","users.create","announcements.send"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Viewer access is read-only");
+            if(r.code().equals("Viewer") && !Collections.disjoint(r.permissions(),Set.of("users.edit","users.create","announcements.send","scheduling.manage"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Viewer access is read-only");
+            if(Set.of("Student","Applicant").contains(r.code()) && r.permissions().contains("scheduling.manage")) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Scheduling management requires a staff or administrator role");
         }
         if(!moduleCodes.equals(Set.of("lms","sis","scheduling","admissions")) || !roleCodes.equals(Set.of("Administrator","Operator","Viewer","Student","Faculty","Staff","Applicant"))) throw new ResponseStatusException(UNPROCESSABLE_ENTITY,"Supply each module and role exactly once");
         db.one("SELECT id FROM platform_settings WHERE id=1 FOR UPDATE");
